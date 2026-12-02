@@ -1,0 +1,18 @@
+# Ambientes e cache Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+
+# Segredos locais do Streamlit
+.streamlit/secrets.toml
+
+# Bloqueia TODAS as planilhas originais (em claro) na pasta data e raiz
+*.xlsx
+*.xls
+*.csv
+~$*
+
+# Permite que apenas os arquivos criptografados (.enc) subam na pasta data/
+!data/*.enc

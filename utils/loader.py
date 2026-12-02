@@ -1,6 +1,8 @@
+import io
 import os
 import pandas as pd
 import streamlit as st
+from cryptography.fernet import Fernet
 
 
 FILIAL_EXP_LABELS = {
@@ -20,57 +22,121 @@ def _normalizar_filial_exp(val) -> str:
     return FILIAL_EXP_LABELS.get(s_clean, f"{s.zfill(4)} - Filial {s_clean}")
 
 
-def get_data_filepath(filename: str) -> str:
-    """Localiza o arquivo na pasta ./data/ ou na raiz do projeto."""
-    path_data = os.path.join("./data/", filename)
-    if os.path.exists(path_data):
-        return path_data
-    if os.path.exists(filename):
-        return filename
+def _get_fernet() -> Fernet | None:
+    """Recupera a chave de descriptografia via st.secrets ou variável de ambiente."""
+    chave = None
+    try:
+        if "DATA_ENCRYPTION_KEY" in st.secrets:
+            chave = str(st.secrets["DATA_ENCRYPTION_KEY"]).strip()
+    except Exception:
+        pass
+
+    if not chave:
+        chave = os.environ.get("DATA_ENCRYPTION_KEY", "").strip()
+
+    if not chave:
+        return None
+
+    try:
+        return Fernet(chave.encode("utf-8"))
+    except Exception:
+        return None
+
+
+def _read_file_buffer(filepath: str) -> io.BytesIO | str:
+    """
+    Se o arquivo terminar em '.enc', descriptografa em memória e retorna BytesIO.
+    Caso contrário, retorna o próprio caminho do arquivo local.
+    """
+    if not filepath:
+        return ""
+
+    if filepath.endswith(".enc"):
+        fernet = _get_fernet()
+        if fernet is None:
+            st.error("🔑 Chave 'DATA_ENCRYPTION_KEY' não configurada nos Secrets/variáveis de ambiente.")
+            return ""
+        with open(filepath, "rb") as f:
+            dados_enc = f.read()
+        dados_claros = fernet.decrypt(dados_enc)
+        return io.BytesIO(dados_claros)
+
+    return filepath
+
+
+def _resolver_caminho(nome_arquivo_base: str) -> str:
+    """
+    Prioriza o arquivo criptografado (.enc) se existir; caso contrário, busca o arquivo em claro local.
+    """
+    candidatos = [
+        os.path.join("./data/", nome_arquivo_base + ".enc"),
+        os.path.join("./data/", nome_arquivo_base),
+        nome_arquivo_base + ".enc",
+        nome_arquivo_base,
+    ]
+    for c in candidatos:
+        if os.path.exists(c):
+            return c
     return ""
 
 
+def get_data_filepath(filename: str) -> str:
+    """Localiza o arquivo (.enc ou original) na pasta ./data/ ou na raiz do projeto."""
+    return _resolver_caminho(filename)
+
+
 def get_frete_filepath() -> str:
-    """Localiza a planilha de Custo de Fretes mais recente em ./data/ ou na raiz."""
+    """Localiza a planilha de Custo de Fretes (.enc ou .xlsx) mais recente em ./data/ ou na raiz."""
     candidatos = []
     for folder in ["./data/", "."]:
         if os.path.exists(folder):
             for fname in os.listdir(folder):
-                if "FRETE" in fname.upper() and fname.endswith(".xlsx") and not fname.startswith("~$"):
+                if fname.startswith("~$"):
+                    continue
+                fname_clean = fname[:-4] if fname.endswith(".enc") else fname
+                if "FRETE" in fname_clean.upper() and fname_clean.lower().endswith(".xlsx"):
                     full_path = os.path.join(folder, fname)
-                    candidatos.append((os.path.getmtime(full_path), full_path))
+                    # Prioriza .enc em caso de empate de timestamp
+                    prioridade = 1 if fname.endswith(".enc") else 0
+                    candidatos.append((os.path.getmtime(full_path), prioridade, full_path))
 
     if not candidatos:
         return ""
 
-    candidatos.sort(key=lambda x: x[0], reverse=True)
-    return candidatos[0][1]
+    candidatos.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    return candidatos[0][2]
 
 
 def get_sla_filepath() -> str:
-    """Localiza o arquivo SLA.xls ou SLA.xlsx em ./data/ ou na raiz."""
+    """Localiza o arquivo SLA (.enc, .xls, .xlsx ou .csv) em ./data/ ou na raiz."""
     candidatos = []
     for folder in ["./data/", "."]:
         if os.path.exists(folder):
             for fname in os.listdir(folder):
-                if "SLA" in fname.upper() and fname.lower().endswith((".xls", ".xlsx", ".csv")) and not fname.startswith("~$"):
+                if fname.startswith("~$"):
+                    continue
+                fname_clean = fname[:-4] if fname.endswith(".enc") else fname
+                if "SLA" in fname_clean.upper() and fname_clean.lower().endswith((".xls", ".xlsx", ".csv")):
                     full_path = os.path.join(folder, fname)
-                    candidatos.append((os.path.getmtime(full_path), full_path))
+                    prioridade = 1 if fname.endswith(".enc") else 0
+                    candidatos.append((os.path.getmtime(full_path), prioridade, full_path))
 
     if not candidatos:
         return ""
 
-    candidatos.sort(key=lambda x: x[0], reverse=True)
-    return candidatos[0][1]
+    candidatos.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    return candidatos[0][2]
 
 
 def _get_files_signature() -> str:
-    """Gera assinatura baseada no timestamp e tamanho dos arquivos de dados."""
+    """Gera assinatura baseada no timestamp e tamanho dos arquivos de dados (.enc e planilhas)."""
     sigs = []
     for folder in ["./data/", "."]:
         if os.path.exists(folder):
             for fname in sorted(os.listdir(folder)):
-                if fname.lower().endswith((".xlsx", ".xls", ".csv")) and not fname.startswith("~$"):
+                if fname.startswith("~$"):
+                    continue
+                if fname.lower().endswith((".xlsx", ".xls", ".csv", ".enc")):
                     fp = os.path.join(folder, fname)
                     sigs.append(f"{fp}:{os.path.getmtime(fp)}:{os.path.getsize(fp)}")
     return "|".join(sigs)
@@ -84,7 +150,10 @@ def load_dados_producao(_sig: str = "") -> pd.DataFrame:
         return pd.DataFrame()
 
     try:
-        excel = pd.ExcelFile(filepath)
+        buf = _read_file_buffer(filepath)
+        if not buf:
+            return pd.DataFrame()
+        excel = pd.ExcelFile(buf)
         sheets = excel.sheet_names
 
         if "LimpezaDados" in sheets:
@@ -126,19 +195,22 @@ def load_dados_producao(_sig: str = "") -> pd.DataFrame:
         return df_prod.dropna(subset=["DATA"]).sort_values("DATA").reset_index(drop=True)
 
     except Exception as e:
-        st.error(f"Erro ao carregar DadosProducao.xlsx: {e}")
+        st.error(f"Erro ao carregar DadosProducao: {e}")
         return pd.DataFrame()
 
 
 @st.cache_data(ttl=60, show_spinner=False)
 def load_pedidos_producao_brutos(_sig: str = "") -> pd.DataFrame:
-    """Carrega a aba DadosBrutos de DadosProducao.xlsx para monitoramento operacional do dia e urgências."""
+    """Carrega a aba DadosBrutos de DadosProducao para monitoramento operacional."""
     filepath = get_data_filepath("DadosProducao.xlsx")
     if not filepath:
         return pd.DataFrame()
 
     try:
-        excel = pd.ExcelFile(filepath)
+        buf = _read_file_buffer(filepath)
+        if not buf:
+            return pd.DataFrame()
+        excel = pd.ExcelFile(buf)
         if "DadosBrutos" not in excel.sheet_names:
             return pd.DataFrame()
 
@@ -159,7 +231,10 @@ def load_dados_romaneios(_sig: str = "") -> pd.DataFrame:
         return pd.DataFrame()
 
     try:
-        excel = pd.ExcelFile(filepath)
+        buf = _read_file_buffer(filepath)
+        if not buf:
+            return pd.DataFrame()
+        excel = pd.ExcelFile(buf)
         sheet_target = "DadosRomaneios" if "DadosRomaneios" in excel.sheet_names else excel.sheet_names[0]
         df_rom = pd.read_excel(excel, sheet_name=sheet_target)
         df_rom.columns = [str(c).strip() for c in df_rom.columns]
@@ -174,19 +249,22 @@ def load_dados_romaneios(_sig: str = "") -> pd.DataFrame:
         return df_rom.dropna(subset=["DATA"]).sort_values("DATA").reset_index(drop=True)
 
     except Exception as e:
-        st.error(f"Erro ao carregar DadosRomaneios.xlsx: {e}")
+        st.error(f"Erro ao carregar DadosRomaneios: {e}")
         return pd.DataFrame()
 
 
 @st.cache_data(ttl=60, show_spinner=False)
 def load_expedicao_geral(_sig: str = "") -> pd.DataFrame:
-    """Carrega a planilha data/ExpedicaoGeral.xlsx (aba Plan1) detalhada por Filial e Cliente."""
+    """Carrega a planilha ExpedicaoGeral (aba Plan1) detalhada por Filial e Cliente."""
     filepath = get_data_filepath("ExpedicaoGeral.xlsx")
     if not filepath:
         return pd.DataFrame()
 
     try:
-        excel = pd.ExcelFile(filepath)
+        buf = _read_file_buffer(filepath)
+        if not buf:
+            return pd.DataFrame()
+        excel = pd.ExcelFile(buf)
         sheet_target = "Plan1" if "Plan1" in excel.sheet_names else excel.sheet_names[0]
         df = pd.read_excel(excel, sheet_name=sheet_target)
         if df is None or df.empty:
@@ -217,7 +295,7 @@ def load_expedicao_geral(_sig: str = "") -> pd.DataFrame:
         return df.dropna(subset=["DATA"]).sort_values("DATA").reset_index(drop=True)
 
     except Exception as e:
-        st.error(f"Erro ao carregar ExpedicaoGeral.xlsx: {e}")
+        st.error(f"Erro ao carregar ExpedicaoGeral: {e}")
         return pd.DataFrame()
 
 
@@ -229,7 +307,10 @@ def load_dados_faturamento(_sig: str = ""):
         return pd.DataFrame(), pd.DataFrame()
 
     try:
-        excel = pd.ExcelFile(filepath)
+        buf = _read_file_buffer(filepath)
+        if not buf:
+            return pd.DataFrame(), pd.DataFrame()
+        excel = pd.ExcelFile(buf)
         df_bruto = pd.read_excel(excel, sheet_name="FaturamentoBruto") if "FaturamentoBruto" in excel.sheet_names else pd.DataFrame()
         df_clientes = (
             pd.read_excel(excel, sheet_name="Faturamento por cliente")
@@ -239,7 +320,7 @@ def load_dados_faturamento(_sig: str = ""):
         return df_clientes, df_bruto
 
     except Exception as e:
-        st.error(f"Erro ao carregar DadosFaturamento.xlsx: {e}")
+        st.error(f"Erro ao carregar DadosFaturamento: {e}")
         return pd.DataFrame(), pd.DataFrame()
 
 
@@ -251,7 +332,10 @@ def load_dados_frete(_sig: str = "") -> pd.DataFrame:
         return pd.DataFrame()
 
     try:
-        todas_abas = pd.read_excel(filepath, sheet_name=None)
+        buf = _read_file_buffer(filepath)
+        if not buf:
+            return pd.DataFrame()
+        todas_abas = pd.read_excel(buf, sheet_name=None)
         dfs_abas = []
 
         for nome_aba, df_raw in todas_abas.items():
@@ -323,7 +407,10 @@ def load_resumo_terceiros_MNOP(_sig: str = "") -> pd.DataFrame:
         return pd.DataFrame()
 
     try:
-        todas_abas = pd.read_excel(filepath, sheet_name=None)
+        buf = _read_file_buffer(filepath)
+        if not buf:
+            return pd.DataFrame()
+        todas_abas = pd.read_excel(buf, sheet_name=None)
         dfs_resumo = []
 
         for nome_aba, df_raw in todas_abas.items():
@@ -372,18 +459,24 @@ def load_resumo_terceiros_MNOP(_sig: str = "") -> pd.DataFrame:
 
 @st.cache_data(ttl=60, show_spinner=False)
 def load_dados_sla(_sig: str = "") -> pd.DataFrame:
-    """Lê a planilha SLA.xls (suportando TSV/CSV exportado do ERP e Excel nativo) e aplica as regras oficiais de SLA."""
+    """Lê a planilha SLA (.enc, .xls, .xlsx ou .csv) e aplica as regras oficiais de SLA."""
     filepath = get_sla_filepath()
     if not filepath:
         return pd.DataFrame()
 
+    buf = _read_file_buffer(filepath)
+    if not buf:
+        return pd.DataFrame()
+
     df_raw = None
     try:
-        df_raw = pd.read_excel(filepath)
+        df_raw = pd.read_excel(buf)
     except Exception:
         for enc in ["latin1", "utf-8", "cp1252"]:
             try:
-                df_raw = pd.read_csv(filepath, sep="\t", encoding=enc)
+                if isinstance(buf, io.BytesIO):
+                    buf.seek(0)
+                df_raw = pd.read_csv(buf, sep="\t", encoding=enc)
                 break
             except Exception:
                 continue
