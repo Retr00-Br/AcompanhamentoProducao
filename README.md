@@ -1,84 +1,83 @@
 <div align="center">
 
-<!-- Header Banner -->
-<img src="https://capsule-render.vercel.app/api?type=waving&color=0:0f172a,50:1d4ed8,100:0ea5e9&height=190&section=header&text=Painel%20Operacional%20%26%20BI&fontSize=38&fontColor=ffffff&animation=twinkling&desc=Faturamento%2C%20Produ%C3%A7%C3%A3o%2C%20Expedi%C3%A7%C3%A3o%2C%20Frete%2C%20SLA%20%26%20Forecast&descAlign=50&descAlignY=72" width="100%" />
+# 📊 Painel Operacional & BI
 
-<!-- Typing SVG (curto e centralizado para não cortar) -->
+**Faturamento • Produção • Expedição • Frete Terceirizado • SLA Farol • Previsão (Data Science)**
+
+`Python 3.10+` &nbsp;•&nbsp; `Streamlit` &nbsp;•&nbsp; `Plotly` &nbsp;•&nbsp; `Pandas` &nbsp;•&nbsp; `NumPy` &nbsp;•&nbsp; `Status: Production Ready`
+
 <a href="https://github.com/Retr00-Br">
-  <img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=600&size=18&duration=2400&pause=900&color=38BDF8&center=true&vCenter=true&repeat=true&width=760&height=44&lines=Streamlit+%2B+Plotly+BI+Suite;Multi-Filial+%2B+Mapa+UF+%2B+SLA;OLS+%7C+Ridge+%7C+Poly2+%7C+Holt+%7C+Ensemble;Backtest+%3A+Previs%C3%A3o+X+Real" alt="Typing SVG" />
+  <img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=600&size=18&duration=2400&pause=900&color=38BDF8&center=true&vCenter=true&repeat=true&width=760&height=42&lines=Streamlit+%2B+Plotly+Interactive+BI+Suite;Multi-Filial+%2B+Mapa+UF+%2B+Farol+SLA;OLS+%7C+Ridge+%7C+Poly2+%7C+Holt+%7C+Ensemble;Backtest+%3A+Previs%C3%A3o+X+Real" alt="Painel Operacional & BI" />
 </a>
-
-<br />
-
-<!-- Badges estáveis -->
-![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge)
-![Streamlit](https://img.shields.io/badge/Streamlit-BI-FF4B4B?style=for-the-badge)
-![Plotly](https://img.shields.io/badge/Plotly-Charts-3F4F75?style=for-the-badge)
-![Pandas](https://img.shields.io/badge/Pandas-ETL-150458?style=for-the-badge)
-![NumPy](https://img.shields.io/badge/NumPy-DS-013243?style=for-the-badge)
-![Status](https://img.shields.io/badge/Status-Ready-16A34A?style=for-the-badge)
 
 </div>
 
 ---
 
+<a id="sumario"></a>
 ## 📑 Sumário
 
-- [Visão Geral](#visão-geral)
-- [Arquitetura & Fluxo de Dados](#arquitetura--fluxo-de-dados)
-- [Módulos & Funcionalidades](#módulos--funcionalidades)
-- [Guia Técnico Detalhado de Código](#guia-técnico-detalhado-de-código)
-  - [1. ui_config.py](#1-ui_configpy--identidade-visual--cabeçalho)
-  - [2. kpis.py](#2-kpispy--kpis-recordes-e-benchmarks)
-  - [3. charts_faturamento.py](#3-charts_faturamentopy--faturamento-diário-mensal-e-matriz-vs-filiais)
-  - [4. charts_producao.py](#4-charts_producaopy--produção-backlog-e-expedição)
-  - [5. charts_frete.py](#5-charts_fretepy--frete-terceirizado--transportadoras)
-  - [6. expedicao_geral.py](#6-expedicao_geralpy--expedição-por-filial-romaneio-e-cliente)
-  - [7. sla_farol.py](#7-sla_farolpy--farol-sla--pendências-de-retorno)
-  - [8. tables.py](#8-tablespy--rankings-topbottom-10-anti-pf-mapa-uf-e-base-consolidada)
-  - [9. forecast_ds.py](#9-forecast_dspy--motor-estatístico-ds--auditoria-previsão-x-real)
-- [Padrões, Fórmulas & Truques Reutilizáveis](#padrões-fórmulas--truques-reutilizáveis)
-- [Estrutura do Repositório](#estrutura-do-repositório)
-- [Instalação & Execução](#instalação--execução)
-- [Autor](#autor)
+- [1. Visão Geral](#visao-geral)
+- [2. Arquitetura & Fluxo de Dados](#arquitetura)
+- [3. Módulos & Funcionalidades](#modulos)
+- [4. Guia Técnico Detalhado de Código (Base de Pesquisa Futura)](#guia-tecnico)
+  - [4.1. `ui_config.py` — Identidade Visual & Cabeçalho](#mod-ui-config)
+  - [4.2. `kpis.py` — KPIs, Recordes e Benchmarks](#mod-kpis)
+  - [4.3. `charts_faturamento.py` — Faturamento Diário, Mensal e Matriz vs. Filiais](#mod-faturamento)
+  - [4.4. `charts_producao.py` — Produção, Backlog e Expedição](#mod-producao)
+  - [4.5. `charts_frete.py` — Frete Terceirizado & Transportadoras](#mod-frete)
+  - [4.6. `expedicao_geral.py` — Expedição por Filial, Romaneio e Cliente](#mod-expedicao)
+  - [4.7. `sla_farol.py` — Farol SLA & Pendências de Retorno](#mod-sla)
+  - [4.8. `tables.py` — Rankings Top/Bottom 10, Anti-PF, Mapa UF e Base Consolidada](#mod-tables)
+  - [4.9. `forecast_ds.py` — Motor Estatístico DS & Auditoria Previsão X Real](#mod-forecast)
+- [5. Padrões, Fórmulas & Truques Reutilizáveis](#padroes)
+- [6. Estrutura do Repositório](#estrutura)
+- [7. Instalação & Execução](#instalacao)
+- [8. Autor](#autor)
 
 ---
 
-## Visão Geral
+<a id="visao-geral"></a>
+## 🎯 1. Visão Geral
 
-O **Painel Operacional & BI** é uma suíte modular em **Python + Streamlit + Plotly** voltada para monitoramento financeiro, produtivo, logístico e estatístico. Este `README.md` reúne tanto a apresentação do projeto quanto um caderno técnico de consulta para futuras implementações.
+O **Painel Operacional & BI** é uma suíte modular desenvolvida em **Python + Streamlit + Plotly** para consolidar indicadores financeiros, produtivos, logísticos e estatísticos em uma única interface.
+
+Além de atender à operação diária, este `README.md` foi estruturado como **caderno técnico de referência**, documentando decisões de engenharia, regras de negócio, fórmulas matemáticas, heurísticas de limpeza de dados e estratégias de visualização anti-sobreposição para futuras implementações.
+
+[⬆️ Voltar ao Sumário](#sumario)
 
 ---
 
-## Arquitetura & Fluxo de Dados
+<a id="arquitetura"></a>
+## 🧭 2. Arquitetura & Fluxo de Dados
 
 ```mermaid
 flowchart TB
-    subgraph Fontes
-        A1[ExpedicaoGeral.xlsx]
-        A2[SLA.xls]
-        A3[Bases Diárias / Frete / MNOP]
+    subgraph Fontes["1. Fontes de Dados"]
+        A1["ExpedicaoGeral.xlsx"]
+        A2["SLA.xls"]
+        A3["Bases Diárias / Frete / MNOP / Clientes"]
     end
 
-    B[utils/loader.py]
+    B["2. utils/loader.py\n(Ingestão & Normalização)"]
 
-    subgraph UI
-        C1[ui_config.py]
-        C2[kpis.py]
+    subgraph UI["3. Camada de Apresentação"]
+        C1["ui_config.py\nDashboardUI"]
+        C2["kpis.py\nKPIs & Recordes"]
     end
 
-    subgraph Analises
-        D1[charts_faturamento.py]
-        D2[charts_producao.py]
-        D3[charts_frete.py]
-        D4[expedicao_geral.py]
-        D5[sla_farol.py]
-        D6[tables.py]
+    subgraph Analises["4. Módulos Analíticos"]
+        D1["charts_faturamento.py"]
+        D2["charts_producao.py"]
+        D3["charts_frete.py"]
+        D4["expedicao_geral.py"]
+        D5["sla_farol.py"]
+        D6["tables.py\n(Top/Bottom 10 + Mapa UF)"]
     end
 
-    subgraph Forecast
-        E1[forecast_ds.py]
-        E2[Previsão X Real]
+    subgraph Forecast["5. Data Science & Auditoria"]
+        E1["forecast_ds.py\nOLS · Ridge · Poly2 · Holt · Ensemble"]
+        E2["Previsão X Real\n(Backtest & Placar Diário)"]
     end
 
     A1 --> B
