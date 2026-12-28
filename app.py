@@ -1,6 +1,7 @@
 import os
 import pandas as pd
 import streamlit as st
+from components.ml_variancias import render_secao_ml_variancias
 
 from utils.loader import (
     load_treated_data_cached,
@@ -151,14 +152,22 @@ def build_processed_dataset(_sig: str = ""):
 
     df_diario["DATA"] = pd.to_datetime(df_diario["DATA"], errors="coerce").dt.normalize()
 
-    # 2. Romaneios / Expedição
+    # 2. Romaneios / Expedição (Quantidade + Valor Carregado Vl.NF)
     if df_rom_tratado is not None and not df_rom_tratado.empty:
         col_exp = "Qtd. Expedição" if "Qtd. Expedição" in df_rom_tratado.columns else df_rom_tratado.columns[1]
-        df_r = df_rom_tratado.groupby("DATA")[col_exp].sum().reset_index(name="Total_Expedidos")
+        agg_rom = {"Total_Expedidos": (col_exp, "sum")}
+        if "Valor_Expedido" in df_rom_tratado.columns:
+            agg_rom["Valor_Expedido"] = ("Valor_Expedido", "sum")
+
+        df_r = df_rom_tratado.groupby("DATA", as_index=False).agg(**agg_rom)
         df_r["DATA"] = pd.to_datetime(df_r["DATA"], errors="coerce").dt.normalize()
         df_diario = pd.merge(df_diario, df_r, on="DATA", how="outer")
     else:
-        df_diario["Total_Expedidos"] = 0
+        df_diario["Total_Expedidos"] = 0.0
+        df_diario["Valor_Expedido"] = 0.0
+
+    if "Valor_Expedido" not in df_diario.columns:
+        df_diario["Valor_Expedido"] = 0.0
 
     # 3. Faturamento
     if df_fat_unidades is not None and not df_fat_unidades.empty:
@@ -205,7 +214,7 @@ def main():
     # =========================================================================
     # 🗂️ ORGANIZAÇÃO EM ABAS ESPECÍFICAS
     # =========================================================================
-    tab_fat, tab_prod, tab_exp_geral, tab_frete, tab_sla, tab_prev, tab_pvr, tab_tabela = st.tabs([
+    tab_fat, tab_prod, tab_exp_geral, tab_frete, tab_sla, tab_prev, tab_pvr, tab_ml, tab_tabela = st.tabs([
         "💰 Faturamento & Clientes",
         "🏭 Produção & Expedição",
         "🚚 Expedição Geral",
@@ -213,8 +222,11 @@ def main():
         "🚦 Farol SLA & Operação",
         "🔮 Previsão & Data Science",
         "⚖️ Previsão X Real",
+        "🤖 ML & Variâncias",
         "📜 Base Consolidada",
     ])
+    with tab_ml:
+        render_secao_ml_variancias(df_diario)
 
     with tab_fat:
         df_filtrado_fat = _render_filtro_temporal_isolado(

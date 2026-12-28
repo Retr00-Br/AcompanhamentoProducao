@@ -225,7 +225,10 @@ def load_pedidos_producao_brutos(_sig: str = "") -> pd.DataFrame:
 
 @st.cache_data(ttl=60, show_spinner=False)
 def load_dados_romaneios(_sig: str = "") -> pd.DataFrame:
-    """Carrega os volumes expedidos da aba DadosRomaneios."""
+    """
+    Carrega os volumes expedidos e o Valor Expedido (Vl.NF) de DadosRomaneios.xlsx.
+    Se 'Valor Expedido' estiver zerado/vazio em DadosRomaneios, soma 'Vl.NF' da aba 'Romaneios'.
+    """
     filepath = get_data_filepath("DadosRomaneios.xlsx")
     if not filepath:
         return pd.DataFrame()
@@ -235,16 +238,53 @@ def load_dados_romaneios(_sig: str = "") -> pd.DataFrame:
         if not buf:
             return pd.DataFrame()
         excel = pd.ExcelFile(buf)
+
         sheet_target = "DadosRomaneios" if "DadosRomaneios" in excel.sheet_names else excel.sheet_names[0]
         df_rom = pd.read_excel(excel, sheet_name=sheet_target)
         df_rom.columns = [str(c).strip() for c in df_rom.columns]
 
         col_dt = "Dt. Romaneio" if "Dt. Romaneio" in df_rom.columns else df_rom.columns[0]
         col_qtd = "Qtd. Expedição" if "Qtd. Expedição" in df_rom.columns else df_rom.columns[1]
+        col_val = next(
+            (c for c in df_rom.columns if "VALOR" in c.upper() or "VL." in c.upper() or "VLR" in c.upper()),
+            None,
+        )
 
         df_rom.rename(columns={col_dt: "DATA", col_qtd: "Qtd. Expedição"}, inplace=True)
-        df_rom["DATA"] = pd.to_datetime(df_rom["DATA"], errors="coerce").dt.normalize()
-        df_rom["Qtd. Expedição"] = pd.to_numeric(df_rom["Qtd. Expedição"], errors="coerce").fillna(0)
+        df_rom["DATA"] = pd.to_datetime(df_rom["DATA"], dayfirst=True, errors="coerce").dt.normalize()
+        df_rom["Qtd. Expedição"] = pd.to_numeric(df_rom["Qtd. Expedição"], errors="coerce").fillna(0.0)
+
+        if col_val and col_val in df_rom.columns:
+            # Limpa eventual formatação de moeda "R$ 1.234,56"
+            s_val = (
+                df_rom[col_val]
+                .astype(str)
+                .str.replace("R$", "", regex=False)
+                .str.replace(".", "", regex=False)
+                .str.replace(",", ".", regex=False)
+                .str.strip()
+            )
+            df_rom["Valor_Expedido"] = pd.to_numeric(df_rom[col_val], errors="coerce").fillna(
+                pd.to_numeric(s_val, errors="coerce")
+            ).fillna(0.0)
+        else:
+            df_rom["Valor_Expedido"] = 0.0
+
+        # Fallback automático: se Valor_Expedido estiver todo zerado e existir a aba 'Romaneios' com 'Vl.NF'
+        if df_rom["Valor_Expedido"].sum() == 0 and "Romaneios" in excel.sheet_names:
+            df_det = pd.read_excel(excel, sheet_name="Romaneios")
+            df_det.columns = [str(c).strip() for c in df_det.columns]
+            col_dt_det = next((c for c in df_det.columns if "ROMANEIO" in c.upper() or "DATA" in c.upper()), None)
+            col_vl_det = next((c for c in df_det.columns if "VL" in c.upper() and "NF" in c.upper()), None)
+            if col_dt_det and col_vl_det:
+                df_det["DATA"] = pd.to_datetime(df_det[col_dt_det], dayfirst=True, errors="coerce").dt.normalize()
+                df_det["Vl_NF"] = pd.to_numeric(df_det[col_vl_det], errors="coerce").fillna(0.0)
+                df_agg_val = df_det.groupby("DATA", as_index=False)["Vl_NF"].sum().rename(
+                    columns={"Vl_NF": "Valor_Expedido_Calc"}
+                )
+                df_rom = pd.merge(df_rom, df_agg_val, on="DATA", how="left")
+                df_rom["Valor_Expedido"] = df_rom["Valor_Expedido_Calc"].fillna(0.0)
+                df_rom.drop(columns=["Valor_Expedido_Calc"], inplace=True)
 
         return df_rom.dropna(subset=["DATA"]).sort_values("DATA").reset_index(drop=True)
 
